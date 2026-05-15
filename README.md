@@ -1,4 +1,9 @@
-# grok-voice
+# Grok Voice Experiment
+
+This project measures the performance and latency of xAI Grok's two
+voice-agent architectures — the **realtime** speech-to-speech model and
+a **cascaded** STT + LLM + TTS pipeline — running over LiveKit on
+commodity hardware.
 
 Voice pipeline mock-up: USB conference mic/speaker ↔ JACK (via PipeWire)
 ↔ local LiveKit SFU ↔ xAI Grok, with a switch between xAI's realtime
