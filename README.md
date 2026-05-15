@@ -1,10 +1,24 @@
 # grok-voice
 
-Voice pipeline mock-up: USB conference mic/speaker (ROCWARE RC08) ↔ JACK (via
-PipeWire) ↔ local LiveKit SFU ↔ xAI Grok realtime speech-to-speech model.
+Voice pipeline mock-up: USB conference mic/speaker ↔ JACK (via PipeWire)
+↔ local LiveKit SFU ↔ xAI Grok, with a switch between xAI's realtime
+speech-to-speech model and a cascaded STT + LLM + TTS chain. Built and
+benchmarked on a Raspberry Pi 5.
 
-Built on a Raspberry Pi 5 to coexist with the always-on Kuri agent
-(`Open-Claw-Livekit`) on the same audio device and LiveKit server.
+## Hardware
+
+You can wire this up with three independent USB devices (mic, speaker,
+camera) — anything PipeWire enumerates and any UVC webcam will work.
+We've also tested it with all-in-one units, which simplifies cabling and
+audio routing.
+
+**Tested all-in-one (recommended): ROCWARE RC08** — single USB cable,
+integrated camera + speaker + sensitive omnidirectional mic. Works out of
+the box on Pi 5 with PipeWire: enumerates as a UVC webcam (`/dev/video0`)
+plus a mono USB audio device that PipeWire auto-claims as both default
+source and default sink. The mono device shape is handled transparently
+by `participant.py`'s dynamic JACK port discovery — no code changes
+needed.
 
 ## Architecture
 
@@ -42,8 +56,8 @@ Two processes:
   Auto-dispatches to any new room on the local SFU.
 - **`participant.py`** — Headless JACK ↔ LiveKit bridge. Joins the same
   room, publishes mic audio (`source=MICROPHONE`) and plays remote audio
-  back through the speaker. Mirrors Kuri's `pi_participant` JACK stack so
-  both projects share one audio idiom on the box.
+  back through the speaker. JACK via `pw-jack` for low-latency audio I/O
+  and clean coexistence with any other PipeWire/JACK clients on the box.
 
 ## Prerequisites
 
@@ -85,21 +99,19 @@ pw-jack .venv/bin/python participant.py
 Order matters: T1 has to be registered with the SFU before T2 creates the
 room, otherwise the worker won't be dispatched and Grok will hear nothing.
 
-## Coexistence with Kuri
+## Sharing the audio device
 
-Kuri's `kuri-pi-participant.service` holds the RC08 via JACK and runs its
-own WebRTC APM chain. Stop it before launching ours, otherwise both
-participants fight for the mic and both agents answer:
+If another process is already holding the USB audio device — another
+LiveKit participant, a JACK-based voice agent, or anything with the mic
+opened exclusive — this demo will either fail to capture or fight for
+the device and produce crosstalk. PipeWire generally mediates, but two
+voice agents on one device almost always means they hear each other and
+both reply.
 
-```bash
-systemctl --user stop kuri-pi-participant     # frees the RC08
-systemctl --user stop kuri-livekit-agent      # optional; saves Pi CPU
-# ... when done playing ...
-systemctl --user start kuri-pi-participant kuri-livekit-agent
-```
-
-These are **user** units (`--user`, no `sudo`). The LiveKit server and
-`kuri-face-sidecar` (camera only) can stay up.
+Stop the conflicting process before bringing this up. If you have
+multiple LiveKit agents on the same SFU, also give each its own room via
+`LK_ROOM` so they don't both grab every new room — unnamed workers
+auto-dispatch to anything created on the server.
 
 ## Latency findings — realtime pipeline
 

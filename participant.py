@@ -1,8 +1,7 @@
-"""Headless LiveKit participant that bridges the RC08 USB mic/speaker to
-the room the xAI agent worker is listening on, using JACK via PipeWire's
-pipewire-jack shim. Same stack as Open-Claw-Livekit's pi_participant so
-both projects share the JACK graph and there's only one audio idiom on
-this Pi.
+"""Headless LiveKit participant that bridges a USB mic/speaker to the
+room the xAI agent worker is listening on, using JACK via PipeWire's
+pipewire-jack shim. Dynamic port discovery handles both stereo and
+mono USB devices transparently.
 
 Run (pw-jack puts the PipeWire JACK shim in LD_LIBRARY_PATH):
     pw-jack .venv/bin/python participant.py
@@ -59,7 +58,8 @@ class PiParticipant:
             ) from None
 
         # Stereo I/O ports — handles mono USB devices too (R floats or
-        # mirrors L). Mirrors Kuri's pi_participant for graph consistency.
+        # mirrors L); dynamic port discovery below picks the right physical
+        # ports regardless of device shape.
         self.in_l = self.jack_client.inports.register("mic_l")
         self.in_r = self.jack_client.inports.register("mic_r")
         self.out_l = self.jack_client.outports.register("playback_l")
