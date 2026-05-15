@@ -113,6 +113,29 @@ multiple LiveKit agents on the same SFU, also give each its own room via
 `LK_ROOM` so they don't both grab every new room — unnamed workers
 auto-dispatch to anything created on the server.
 
+## Latency — head to head
+
+Summary of the per-pipeline measurements below, on the same Pi 5 / RC08 /
+local LiveKit SFU / xAI account. "Perceived" = LiveKit's
+`user_end → agent_speak` event delta.
+
+| Metric                | Realtime          | Cascade                | Δ                     |
+|---|---|---|---|
+| Perceived (warm)      | ~1370 ms          | ~2300 ms               | +930 ms (~70% slower) |
+| Cold first-turn       | ~1100 ms          | ~3600 ms               | +2.5 s (LLM cold)     |
+| End-of-turn detection | hidden in S2S     | 720 ms (Silero local)  | local VAD overhead    |
+| Provider TTFT         | 1050 ms (S2S)     | 610 ms (LLM only)      | xAI base RTT          |
+| Audio-out start       | included in TTFT  | +570 ms (TTS TTFB)     | serial 2nd API call   |
+| xAI calls per turn    | 1× WebSocket      | 2× HTTPS (LLM + TTS)   | 2× provider RTT       |
+
+**Realtime wins by ~1 s** because xAI overlaps VAD/STT/LLM/TTS server-side
+in one S2S model and streams audio out before the full response is
+generated. Cascade pays for local VAD, two serial xAI API round-trips,
+and a 1 s LLM cold-start that the realtime endpoint hides.
+
+Detailed per-stage breakdowns and the runs these numbers were taken from
+are in the two subsections that follow.
+
 ## Latency findings — realtime pipeline
 
 Measured `perceived latency` = time between LiveKit's
